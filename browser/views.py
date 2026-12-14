@@ -418,7 +418,8 @@ def results_view(request):
     prot_name = (request.GET.get('q') or '').strip().lower()
     
     if not prot_name:
-        return HttpResponse('Please provide a protein name.', status=400)
+        message = 'Please enter a fly proteoform (gene symbol-PA) or FBpp ID, or the ID of your job.'
+        return render(request, 'browser/error.html', {'message': message}, status=400)
     
     pdb_id = ''
     msa_file_job = '';a3mtag=None
