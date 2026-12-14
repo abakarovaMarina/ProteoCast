@@ -415,10 +415,10 @@ def unaligned_residue_segments(path_aligned_file):
 
 
 def results_view(request):
-    prot_name = request.GET.get('q').lower()
+    prot_name = (request.GET.get('q') or '').strip().lower()
     
     if not prot_name:
-        return HttpResponse(f'Please provide a protein name.')
+        return HttpResponse('Please provide a protein name.', status=400)
     
     pdb_id = ''
     msa_file_job = '';a3mtag=None
@@ -429,6 +429,10 @@ def results_view(request):
         data_path = '/data/jobs/'
         alias_dir = 'jobs'
         id_folder = prot_name[3:]
+        if not re.fullmatch(r'\d{14}|example_folder', id_folder) or not os.path.isdir(f'/data/jobs/{id_folder}'):
+            message = ('No job with this ID. Please check the Job ID. Jobs are kept 7 days after they finish; '
+                       'download the results to keep a copy.')
+            return render(request, 'browser/error.html', {'message': message}, status=404)
         files = os.listdir(f'/data/jobs/{id_folder}')
         column_snp = 'Phenotype'
         if 'msa_error.txt' in files:   # UniProt job whose MSA could not be obtained (get_msa.py)
@@ -461,10 +465,10 @@ def results_view(request):
             print("MSA", sequences)
             if sequences < 20:
                 message = 'The submitted MSA contains too few sequences. For reliable predictions, the MSA should contain at least a couple of hundred sequences.'
-                return render(request, 'browser/error.html', {'message': message}, status=500)
+                return render(request, 'browser/error.html', {'message': message}, status=422)
         else:
             message='The submitted MSA has a wrong format, please check the documentation'
-            return render(request, 'browser/error.html', {'message': message}, status=500)
+            return render(request, 'browser/error.html', {'message': message}, status=422)
 
 
     ## drosophila db
@@ -489,7 +493,7 @@ def results_view(request):
                     'Please check that you used a valid ID (i.e. gene symbol-PA or FBpp). '
                     'You can find them in the following file <a href="https://zenodo.org/records/14871341" target="_blank">Dmel6.44PredictionsRecap.csv</a>.'
                 )
-                return render(request, 'browser/error.html', {'message': message}, status=500)
+                return render(request, 'browser/error.html', {'message': message}, status=404)
             id_folder = mapping_df.loc[mapping_df['fbpp_low'] == prot_name, 'id'].item()
             prot_id = mapping_df.loc[mapping_df['id'] == id_folder].index[0]
         else:
@@ -503,13 +507,13 @@ def results_view(request):
                             'The provided proteoform does not exist in our proteome version (6.44). <br>'
                             f'You could check the following ones for the corresponding gene: <b>{prot_list}</b>.'
                         )
-                        return render(request, 'browser/error.html', {'message': message}, status=500)
+                        return render(request, 'browser/error.html', {'message': message}, status=404)
                     else:
                         message = mark_safe(
                             'Please check that you used a valid ID (i.e. gene symbol-PA or FBpp). '
                             'You can find them in the following file <a href="https://zenodo.org/records/14871341" target="_blank">Dmel6.44PredictionsRecap.csv</a>.'
                         )
-                        return render(request, 'browser/error.html', {'message': message}, status=500)
+                        return render(request, 'browser/error.html', {'message': message}, status=404)
                 ## the provided symbol is a gene symbol  
                 elif prot_name in mapping_df['Gene_symbol'].tolist():
                     prot_list = ', '.join(mapping_df.loc[mapping_df['Gene_symbol'] == prot_name, 'Protein_symbol'].tolist())
@@ -517,13 +521,13 @@ def results_view(request):
                         'For the provided gene symbol you could check the following proteoforms: '
                         f'<b>{prot_list}</b>.'
                     )
-                    return render(request, 'browser/error.html', {'message': message}, status=500) 
+                    return render(request, 'browser/error.html', {'message': message}, status=404) 
                 else:
                     message = mark_safe(
                         'Please check that you used a valid ID (i.e. gene symbol-PA or FBpp). '
                         'You can find them in the following file <a href="https://zenodo.org/records/14871341" target="_blank">Dmel6.44PredictionsRecap.csv</a>.'
                     )
-                    return render(request, 'browser/error.html', {'message': message}, status=500)
+                    return render(request, 'browser/error.html', {'message': message}, status=404)
             
             id_folder = mapping_df.loc[mapping_df['pr_sym'] == prot_name, 'id'].item()
             prot_id = mapping_df.loc[mapping_df['id'] == id_folder].index[0]
@@ -545,7 +549,7 @@ def results_view(request):
     # Basic checks
     if not data_path or not id_folder or not prot_id:
         message = 'ProteoCast file not found. The MSA file does not provide enough evolutionary information.'
-        return render(request, 'browser/error.html', {'message': message}, status=500)
+        return render(request, 'browser/error.html', {'message': message}, status=422)
 
     alph = ["a","c","d","e","f","g","h","i","k","l","m","n","p","q","r","s","t","v","w","y"][::-1]
     alph = [i.upper() for i in alph]
@@ -553,7 +557,7 @@ def results_view(request):
     proteocast_path = f'{data_path}{id_folder}/4.{prot_id}_ProteoCast.csv'
     if not os.path.exists(proteocast_path):
         message = 'ProteoCast file not found for the provided protein ID.'
-        return render(request, 'browser/error.html', {'message': message}, status=500)
+        return render(request, 'browser/error.html', {'message': message}, status=404)
 
     try:
         df_proteocast = pd.read_csv(proteocast_path)
